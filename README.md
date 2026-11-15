@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/writebetter-wordmark-dark.svg">
+    <img src="./docs/writebetter-wordmark-light.svg" alt="WriteBetter logo" width="480">
+  </picture>
+</p>
+
 # WriteBetter – Polite Writing Assistant
 
 **A privacy-first grammar checker and writing assistant for Chrome.**
@@ -373,7 +380,8 @@ vite.config.js                  Build: popup, settings page and service worker, 
                                 as single files with size budgets
 eslint.config.js                Lint rules for browser and extension code
 dist/                           Build output loaded into Chrome (generated, not committed)
-docs/                           Diagram used in this README
+docs/                           Diagram and logo used in this README, the logo SVG sources for the icons, and the
+                                Chrome Web Store promo tile
 screenshots/                    Screenshots and the demo GIF used in this README
 src/
   background/serviceWorker.ts   Message router; runs the correction pipeline
