@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { RewriteResult } from '../services/writingEnhancer.ts'
-import { createAiAnswer, describeAiAnswer, followCardChange, isAnswerFor } from './aiAnswers.ts'
+import type { IdentifiedSuggestion } from '../engines/suggestion.ts'
+import { createAiAnswer, describeAiAnswer, followCardChange, isAnswerFor, keepAcceptable } from './aiAnswers.ts'
 
 const TEXT = 'hey can i get the file'
 const ACCEPTED = 'Hi, could I get the file?'
@@ -34,6 +35,34 @@ describe('AI answers', () => {
     const answer = createAiAnswer({ text: TEXT, style: 'polite', result: { suggestions: [], engines: [{ message: 'The AI found nothing to improve.' }] } })
     assert.equal(answer.message, 'The AI found nothing to improve.')
     assert.equal(createAiAnswer({ text: TEXT, style: 'polite', result: { suggestions: [] } }).message, null)
+  })
+
+  describe('changes that cannot be made in the field', () => {
+    const first = { id: 'rewrite-0', offset: 0, length: 6 } as IdentifiedSuggestion
+    const second = { id: 'rewrite-1', offset: 7, length: 9 } as IdentifiedSuggestion
+    const both = { suggestions: [first, second], engines: [{ message: null }] }
+
+    it('keeps an answer whole when every change can be made', () => {
+      assert.equal(keepAcceptable(both, () => true), both)
+    })
+
+    it('leaves out a change that cannot be made, and says so after any notice the AI gave', () => {
+      const kept = keepAcceptable(both, (suggestion) => suggestion !== second)
+      assert.deepEqual(kept?.suggestions, [first])
+      assert.match(createAiAnswer({ text: TEXT, style: 'polite', result: kept! }).message!, /^Part of the rewrite moved or dropped a mention or emoji/)
+
+      const noticed = keepAcceptable({ ...both, engines: [{ message: 'Check the numbers.' }] }, (suggestion) => suggestion !== second)
+      assert.match(noticed!.engines![0].message!, /^Check the numbers\. Part of the rewrite moved or dropped a mention or emoji/)
+    })
+
+    it('has no answer left when no change can be made', () => {
+      assert.equal(keepAcceptable(both, () => false), null)
+    })
+
+    it('keeps an answer that has no changes, which only carries its notice', () => {
+      const unchanged = { suggestions: [], engines: [{ message: 'The AI found nothing to improve.' }] }
+      assert.equal(keepAcceptable(unchanged, () => false), unchanged)
+    })
   })
 
   it('says whether the answer is new or from earlier, and when nothing of it is left', () => {

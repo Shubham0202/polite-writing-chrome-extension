@@ -218,14 +218,14 @@ Choose a style next to **Rewrite with AI** in the popup, or under **Settings →
 
 | Style | What it does | Shown on the suggestion |
 |-------|--------------|-------------------------|
-| Improve wording | Keeps your tone and changes only what sounds unnatural, awkward or incorrect | Rewritten with more natural wording. |
-| Make professional | Fits a workplace message to a colleague, client or manager: courteous, clear and confident, in plain business English | Rewritten in a professional tone. |
+| Improve wording | Keeps your tone and rewrites what is incorrect, awkward, choppy or unclear, the way a fluent, experienced writer would put it | Rewritten with more natural wording. |
+| Make professional | Reads like a message from an experienced professional to a colleague, client or manager: clear, composed and to the point, stating problems as facts rather than blame, in plain business English | Rewritten in a professional tone. |
 | Make polite | Makes requests and statements polite and considerate, warm rather than formal or apologetic | Rewritten to sound more polite. |
 | Make concise | Makes the text as short as it can be while keeping every piece of information | Rewritten to be more concise. |
 | Make friendly | Warm and approachable, as if written to someone you get along with, without overdoing it | Rewritten in a friendlier tone. |
 | Improve clarity | One idea per sentence, precise words, a logical order and no ambiguity, in your own tone | Rewritten to be clearer. |
 
-Every style keeps your meaning, language, names, dates, numbers, links and @mentions, fixes spelling and grammar, and does not add or leave out information. Text that already reads well in the chosen style comes back unchanged.
+Every style keeps your meaning, language, names, dates, numbers, links and @mentions (and the order of the mentions), fixes spelling and grammar, and does not add or leave out information. Every style also writes complete, well-built sentences in a composed tone and plain words, without making a casual message formal. Text that already reads well in the chosen style comes back unchanged.
 
 These styles are for AI rewriting. Without a key, the popup's **Make Polite** and **Professional** buttons still rewrite your text with the built-in rules.
 
@@ -256,7 +256,7 @@ The default model is the quickest. If its rewrites are too plain, try a larger m
 
 What is sent, and when: only the text in the popup and the chosen style, only when you press the button, straight from the extension to the provider over HTTPS. With **Rewrite with AI from the keyboard shortcut** turned on in Settings, pressing Ctrl+Shift+Space in a field on a website also sends that field's text, in the style chosen there. Checks as you type and the other popup buttons never use it, and no extra Chrome permission is involved. The keys are kept in Chrome's extension storage on this computer, are only ever sent to the provider you chose, and **Remove key** deletes them. Read the provider's terms and privacy policy before sending work messages to it.
 
-Every rewrite is checked before it is shown: it is not used if it changed or added a link, email address, @mention or code, or if it grew out of proportion, and a rewrite that only changes spacing counts as no change. Multi-sentence texts are offered sentence by sentence when the sentences still correspond, otherwise as one change. Requests give up after 30 seconds, **Cancel** stops one early, and closing the popup cancels it too. If the provider rejects the key or the model, the message in the popup says which one to check. Texts are limited to 5,000 characters, like every other correction.
+Every rewrite is checked before it is shown: it is not used if it changed or added a link, email address, @mention or code, or if it grew out of proportion, and a rewrite that only changes spacing counts as no change. In a rich-text editor such as Google Chat or Jira, a mention or emoji is an element that can only stay where it is, so a rewrite that moves or drops one is not used either; the card says so and offers **Try again**. Multi-sentence texts are offered sentence by sentence when the sentences still correspond, otherwise as one change. Requests give up after 30 seconds, **Cancel** stops one early, and closing the popup cancels it too. If the provider rejects the key or the model, the message in the popup says which one to check. Texts are limited to 5,000 characters, like every other correction.
 
 #### Backup API key
 

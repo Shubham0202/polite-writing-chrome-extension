@@ -17,7 +17,8 @@ export interface TextNodeEntry {
   start: number
 }
 
-export type AtomRange = [start: number, end: number]
+// The node is the atom in the DOM, so a caret can be put right before or right after it.
+export type AtomRange = [start: number, end: number, node?: ChildNode]
 
 export interface EditableTextMap {
   text: string
@@ -25,15 +26,16 @@ export interface EditableTextMap {
   atoms: AtomRange[]
 }
 
+// A position is in a text node, or beside an atom: in the atom's parent, counted in child nodes.
 export interface EditablePositions {
-  startNode: Text
+  startNode: Node
   startOffset: number
-  endNode: Text
+  endNode: Node
   endOffset: number
 }
 
 export interface EditableCaret {
-  node: Text
+  node: Node
   offset: number
 }
 
@@ -68,10 +70,10 @@ export const mapEditableText = (root: HTMLElement, excludedSelector: string | un
     return start
   }
 
-  const appendAtom = (value: string | null): void => {
+  const appendAtom = (value: string | null, node: ChildNode): void => {
     if (!value) return
     const start = append(value)
-    atoms.push([start, start + value.length])
+    atoms.push([start, start + value.length, node])
   }
 
   const visit = (node: VisitedNode): void => {
@@ -82,12 +84,12 @@ export const mapEditableText = (root: HTMLElement, excludedSelector: string | un
     if (node.nodeType !== Node.ELEMENT_NODE || SKIPPED_TAGS.has(node.localName)) return
     if (excludedSelector && node.matches(excludedSelector)) return
     if (node.localName === 'br') return void append('\n', true)
-    if (node.localName === 'img') return appendAtom(node.alt)
+    if (node.localName === 'img') return appendAtom(node.alt, node)
 
     const isBlock = BLOCK_TAGS.has(node.localName)
     if (isBlock) needsLineBreak = true
     if (node === root || node.isContentEditable) node.childNodes.forEach(visit as (node: ChildNode) => void)
-    else appendAtom(node.textContent)
+    else appendAtom(node.textContent, node)
     if (isBlock) needsLineBreak = true
   }
 
@@ -99,10 +101,22 @@ export const mapEditableText = (root: HTMLElement, excludedSelector: string | un
 
 const findTextNodeAt = (textNodes: TextNodeEntry[], isInside: (start: number, end: number) => boolean): TextNodeEntry | undefined => textNodes.find(({ node, start }) => isInside(start, start + node.nodeValue!.length))
 
-export const findEditableCaret = ({ textNodes }: Pick<EditableTextMap, 'textNodes'>, offset: number): EditableCaret | null => {
-  const match = findTextNodeAt(textNodes, (nodeStart, nodeEnd) => offset >= nodeStart && offset <= nodeEnd)
-  return match ? { node: match.node, offset: offset - match.start } : null
+// A mention or emoji that starts or ends a line, or sits right against another one, has no text node on that side to
+// hold a caret. The caret then goes in the atom's parent: right after the atom that ends at the offset, or else right
+// before the one that starts there.
+const findCaretBesideAtom = (atoms: readonly AtomRange[], offset: number): EditableCaret | null => {
+  const atomBefore = atoms.find(([, atomEnd]) => atomEnd === offset)
+  const node = (atomBefore ?? atoms.find(([atomStart]) => atomStart === offset))?.[2]
+  if (!node?.parentNode) return null
+  const index = [...node.parentNode.childNodes].indexOf(node)
+  return { node: node.parentNode, offset: atomBefore ? index + 1 : index }
 }
+
+const toCaret = (match: TextNodeEntry | undefined, atoms: readonly AtomRange[], offset: number): EditableCaret | null =>
+  match ? { node: match.node, offset: offset - match.start } : findCaretBesideAtom(atoms, offset)
+
+export const findEditableCaret = ({ textNodes, atoms }: Pick<EditableTextMap, 'textNodes' | 'atoms'>, offset: number): EditableCaret | null =>
+  toCaret(findTextNodeAt(textNodes, (nodeStart, nodeEnd) => offset >= nodeStart && offset <= nodeEnd), atoms, offset)
 
 // Returns where a span of the text starts and ends in the DOM, or null when it touches something that is not editable text.
 export const findEditablePositions = (
@@ -113,15 +127,15 @@ export const findEditablePositions = (
   if (atoms.some(([atomStart, atomEnd]) => start < atomEnd && atomStart < end)) return null
 
   if (start === end) {
-    const caret = findEditableCaret({ textNodes }, start)
+    const caret = findEditableCaret({ textNodes, atoms }, start)
     return caret && { startNode: caret.node, startOffset: caret.offset, endNode: caret.node, endOffset: caret.offset }
   }
 
-  const first = findTextNodeAt(textNodes, (nodeStart, nodeEnd) => start >= nodeStart && start < nodeEnd)
-  const last = findTextNodeAt(textNodes, (nodeStart, nodeEnd) => end > nodeStart && end <= nodeEnd)
+  const first = toCaret(findTextNodeAt(textNodes, (nodeStart, nodeEnd) => start >= nodeStart && start < nodeEnd), atoms, start)
+  const last = toCaret(findTextNodeAt(textNodes, (nodeStart, nodeEnd) => end > nodeStart && end <= nodeEnd), atoms, end)
   if (!first || !last) return null
 
-  return { startNode: first.node, startOffset: start - first.start, endNode: last.node, endOffset: end - last.start }
+  return { startNode: first.node, startOffset: first.offset, endNode: last.node, endOffset: last.offset }
 }
 
 export const findEditableOffset = ({ textNodes }: Pick<EditableTextMap, 'textNodes'>, node: Node | null, nodeOffset: number): number | null => {

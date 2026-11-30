@@ -28,6 +28,7 @@ export interface FieldEdit<Kind extends FieldKind = FieldKind> extends EditRange
 }
 
 type SelectionOffsets = [start: number | null, end: number | null]
+type SelectionEnds = [anchorNode: Node | null, anchorOffset: number, focusNode: Node | null, focusOffset: number]
 
 interface FailedEdit {
   field: HTMLElement
@@ -49,6 +50,7 @@ type ValueField = HTMLInputElement | HTMLTextAreaElement
 const VERIFY_ATTEMPTS = 6
 const VERIFY_INTERVAL_MS = 20
 const SELECTION_SYNC_LIMIT_MS = 50
+const UNSELECTABLE_MESSAGE = 'Edit failed: that text could not be selected'
 
 const selectValueRange = (field: ValueField, start: number, end: number): boolean => {
   field.setSelectionRange(start, end)
@@ -75,6 +77,11 @@ const waitForSelectionChange = () =>
     document.addEventListener('selectionchange', resolve, { once: true })
     setTimeout(resolve, SELECTION_SYNC_LIMIT_MS)
   })
+
+const getSelectionEnds = (field: HTMLElement): SelectionEnds => {
+  const { anchorNode, anchorOffset, focusNode, focusOffset } = getFieldSelection(field)
+  return [anchorNode, anchorOffset, focusNode, focusOffset]
+}
 
 const moveValueCaret = (field: ValueField, offset: number): void => field.setSelectionRange(offset, offset)
 
@@ -174,6 +181,23 @@ export const splitAroundAtoms = (
   return parts.filter((part) => !isSameText(text.slice(part.start, part.end), part.replacement))
 }
 
+const isAtomEdge = ({ atoms }: EditableTextMap, index: number): boolean => atoms.some(([start, end]) => start === index || end === index)
+
+// Chrome misplaces or drops a replacement that crosses a line break and ends right before a mention. A part beside a
+// mention or emoji that keeps its line breaks is therefore made line by line; lines that come out the same are left alone.
+export const splitAtLineBreaks = (textMap: EditableTextMap, part: EditRange): EditRange[] => {
+  const lines = textMap.text.slice(part.start, part.end).split('\n')
+  const newLines = part.replacement.split('\n')
+  if (lines.length !== newLines.length || !(isAtomEdge(textMap, part.start) || isAtomEdge(textMap, part.end))) return [part]
+
+  let start = part.start
+  return lines.flatMap((line, index) => {
+    const linePart = { start, end: start + line.length, replacement: newLines[index] }
+    start = linePart.end + 1
+    return isSameText(line, linePart.replacement) ? [] : [linePart]
+  })
+}
+
 // A line break between two paragraphs has no text node to select, so an edit cannot start or end on one, as a rewrite
 // of the whole text does when the field ends with an empty line. Only what actually changes is edited instead, which
 // also keeps the formatting of the text around it.
@@ -188,12 +212,13 @@ const isLineBreakWithoutNode = ({ text, textNodes }: EditableTextMap, index: num
 // A narrowed change can still start or end right on such a line break: a rewrite that adds a comma at the end of one
 // line and changes the next starts on it. The edit takes in the unchanged characters beside the break instead, in the
 // span and the replacement alike, so the result is the same. An insertion only needs a caret, which a node edge gives.
+// So does a mention or emoji beside the break, which has no characters to take in.
 export const widenToTextNodes = (textMap: EditableTextMap, { start, end, replacement }: EditRange): EditRange => {
   if (start === end) return { start, end, replacement }
   let from = start
   let to = end
-  while (from > 0 && isLineBreakWithoutNode(textMap, from)) from -= 1
-  while (to < textMap.text.length && isLineBreakWithoutNode(textMap, to - 1)) to += 1
+  while (from > 0 && isLineBreakWithoutNode(textMap, from) && !isAtomEdge(textMap, from)) from -= 1
+  while (to < textMap.text.length && isLineBreakWithoutNode(textMap, to - 1) && !isAtomEdge(textMap, to)) to += 1
   return { start: from, end: to, replacement: textMap.text.slice(from, start) + replacement + textMap.text.slice(end, to) }
 }
 
@@ -206,10 +231,17 @@ const replaceSpan = async <Kind extends FieldKind>({ field, kind, caret, start, 
   // The edit command acts on whatever has focus, which must be this field and no other.
   field.focus()
   if (!SELECT_RANGE[kind](field, start, end)) {
-    devLog('Edit failed: that text could not be selected', () => ({ range: `${start}–${end}` }))
+    devLog(UNSELECTABLE_MESSAGE, () => ({ range: `${start}–${end}` }))
     return false
   }
-  if (kind === FIELD_KINDS.contentEditable) await waitForSelectionChange()
+  if (kind === FIELD_KINDS.contentEditable) {
+    const selected = getSelectionEnds(field)
+    await waitForSelectionChange()
+    // ProseMirror (Jira) takes a caret at the start of the document just after focus for the browser's doing and puts
+    // its own selection back, once. A selection the editor moved is therefore made a second time.
+    const isMoved = getSelectionEnds(field).some((value, index) => value !== selected[index])
+    if (isMoved && SELECT_RANGE[kind](field, start, end)) await waitForSelectionChange()
+  }
 
   const selection = SELECTION_OFFSETS[kind](field)
   const isCommandRun = replacement ? document.execCommand('insertText', false, replacement) : document.execCommand('delete')
@@ -242,13 +274,29 @@ const replaceInParts = async <Kind extends FieldKind>(
   return true
 }
 
+// Whether an edit leaves every mention and emoji in its span where it is. One that moves or drops any can never be
+// made, which the user is better told when a rewrite arrives than when they accept it.
+export const keepsAtoms = ({ field, kind, start, end, replacement }: Omit<FieldEdit, 'caret'>): boolean => {
+  if (kind !== FIELD_KINDS.contentEditable) return true
+  const { text, atoms } = mapEditableText(field)
+  return splitAroundAtoms(text, atoms, start, end, replacement) !== null
+}
+
 export const replaceFieldText = async (edit: FieldEdit): Promise<boolean> => {
   if (edit.kind !== FIELD_KINDS.contentEditable) return replaceSpan(edit)
   const textMap = mapEditableText(edit.field)
   const { text, atoms } = textMap
-  const parts = splitAroundAtoms(text, atoms, edit.start, edit.end, edit.replacement)?.map((part) => widenToTextNodes(textMap, narrowToChange(text, part)))
+  const parts = splitAroundAtoms(text, atoms, edit.start, edit.end, edit.replacement)
+    ?.flatMap((part) => splitAtLineBreaks(textMap, part))
+    .map((part) => widenToTextNodes(textMap, narrowToChange(text, part)))
   if (!parts) {
     devLog('Edit failed: it would drop or cut through a mention or emoji', () => ({ range: `${edit.start}–${edit.end}` }))
+    return false
+  }
+  // Checked for every part before the first one is made: taking back the parts already made is not reliable in every editor.
+  const unplaced = parts.find((part) => !findEditablePositions(textMap, part.start, part.end))
+  if (unplaced) {
+    devLog(UNSELECTABLE_MESSAGE, () => ({ range: `${unplaced.start}–${unplaced.end}` }))
     return false
   }
   if (parts.length > 1) return replaceInParts(edit, parts)

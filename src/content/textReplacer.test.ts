@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { findEditablePositions, type AtomRange, type EditableTextMap } from './fieldText.ts'
-import { isSameText, narrowToChange, shiftCaret, splitAroundAtoms, widenToTextNodes, type EditRange } from './textReplacer.ts'
+import { isSameText, narrowToChange, shiftCaret, splitAroundAtoms, splitAtLineBreaks, widenToTextNodes, type EditRange } from './textReplacer.ts'
 
 describe('caret after a replacement', () => {
   it('stays put before the change', () => {
@@ -68,6 +68,16 @@ describe('edits across emoji images and mentions', () => {
     assert.equal(splitAroundAtoms(TEXT, [EMOJI], 23, TEXT.length, 'x'), null)
   })
 
+  it('refuses a rewrite that changes the order of two mentions, since neither can be moved', () => {
+    const text = 'ask @Raj or @Sam for it'
+    const atoms: AtomRange[] = [[4, 8], [12, 16]]
+    assert.equal(splitAroundAtoms(text, atoms, 0, text.length, 'Ask @Sam or @Raj for it.'), null)
+    assert.deepEqual(splitAroundAtoms(text, atoms, 0, text.length, 'Ask @Raj or @Sam for it.'), [
+      { start: 0, end: 4, replacement: 'Ask ' },
+      { start: 16, end: text.length, replacement: ' for it.' },
+    ])
+  })
+
   it('refuses to place one that shows nothing, since the rewrite cannot say where it goes', () => {
     assert.equal(splitAroundAtoms('a​b', [[1, 2]], 0, 3, 'A b'), null)
   })
@@ -76,6 +86,34 @@ describe('edits across emoji images and mentions', () => {
     assert.deepEqual(splitAroundAtoms(TEXT, [EMOJI], 0, TEXT.length, TEXT), [])
     const browserText = TEXT.replace('update ', 'update\u00A0')
     assert.deepEqual(splitAroundAtoms(browserText, [EMOJI], 0, TEXT.length, TEXT.replace('file', 'files')), [{ start: 24, end: TEXT.length, replacement: ' can you send the files' }])
+  })
+})
+
+describe('edits beside a mention that cross a line break', () => {
+  const toTextMap = (text: string, atoms: AtomRange[]): EditableTextMap => ({ text, textNodes: [], atoms })
+
+  it('makes a part that keeps its line breaks line by line, so no edit ends on a mention across a break', () => {
+    const textMap = toTextMap('build is failing\n@Raj can you look', [[17, 21]])
+    assert.deepEqual(splitAtLineBreaks(textMap, { start: 0, end: 17, replacement: 'The build is failing.\nHi ' }), [
+      { start: 0, end: 16, replacement: 'The build is failing.' },
+      { start: 17, end: 17, replacement: 'Hi ' },
+    ])
+  })
+
+  it('leaves the lines that come out the same alone', () => {
+    const textMap = toTextMap('hi @Raj\nplease check\nthanks', [[3, 7]])
+    assert.deepEqual(splitAtLineBreaks(textMap, { start: 7, end: 27, replacement: ',\nplease check\nThanks.' }), [
+      { start: 7, end: 7, replacement: ',' },
+      { start: 21, end: 27, replacement: 'Thanks.' },
+    ])
+  })
+
+  it('keeps a part whole when the rewrite joins or adds lines, or when no mention is beside it', () => {
+    const joined = { start: 7, end: 20, replacement: ', please check.' }
+    assert.deepEqual(splitAtLineBreaks(toTextMap('hi @Raj\nplease check', [[3, 7]]), joined), [joined])
+
+    const plain = { start: 0, end: 27, replacement: 'Hi team,\nThe build has passed.' }
+    assert.deepEqual(splitAtLineBreaks(toTextMap('Hi team\nthe build is passed', []), plain), [plain])
   })
 })
 
@@ -134,6 +172,15 @@ describe('moving an edit off a line break that has no text node', () => {
       assert.ok(findEditablePositions(textMap, edit.start, edit.end), rewritten)
       assert.equal(apply(textMap.text, edit), rewritten)
     }
+  })
+
+  it('stops at a mention beside the line break, which has no characters to take in', () => {
+    const afterMention = { ...toTextMap(['hi @Raj', 'please check']), atoms: [[3, 7]] satisfies AtomRange[] }
+    assert.deepEqual(widenToTextNodes(afterMention, { start: 7, end: 8, replacement: ', ' }), { start: 7, end: 9, replacement: ', p' })
+
+    const beforeMention = { ...toTextMap(['build is failing', '@Raj ok']), atoms: [[17, 21]] satisfies AtomRange[] }
+    const edit = { start: 0, end: 17, replacement: 'The build failed. ' }
+    assert.deepEqual(widenToTextNodes(beforeMention, edit), edit)
   })
 
   it('leaves an edit inside text, and an insertion, as they are', () => {

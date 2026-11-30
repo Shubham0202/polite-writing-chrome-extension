@@ -8,7 +8,7 @@ import { MESSAGE_TYPES, sendMessage } from '../services/messaging.ts'
 import type { ColorScheme } from '../services/theme.ts'
 import type { RewriteResult } from '../services/writingEnhancer.ts'
 import { createFieldLocator, findClippingAncestors, getVisibleBox } from './fieldLocator.ts'
-import { createAiAnswer, describeAiAnswer, followCardChange, isAnswerFor, type AiAnswer } from './aiAnswers.ts'
+import { UNUSABLE_REWRITE_MESSAGE, createAiAnswer, describeAiAnswer, followCardChange, isAnswerFor, keepAcceptable, type AiAnswer } from './aiAnswers.ts'
 import { readFieldText } from './fieldText.ts'
 import type { FIELD_KINDS } from './fieldEligibility.ts'
 import { createSuggestionActions, type CardActionRequest, type SuggestionActions } from './suggestionActions.ts'
@@ -238,7 +238,9 @@ export const createInlineSuggestionManager = (): InlineSuggestionManager => {
       setAiStatus(null)
       return render()
     }
-    const answer = createAiAnswer({ text: request.text, style: request.style, result })
+    const usable = keepAcceptable(result, ui.actions.canAccept)
+    if (!usable) return failAiRewrite(UNUSABLE_REWRITE_MESSAGE)
+    const answer = createAiAnswer({ text: request.text, style: request.style, result: usable })
     aiAnswers.set(field, answer)
     showAiRewrites(request.text, answer.suggestions)
     showAiAnswer(answer, { isEarlier: false })

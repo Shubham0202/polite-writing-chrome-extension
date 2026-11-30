@@ -8,8 +8,8 @@ const mutableGlobal: { Node?: unknown } = globalThis
 mutableGlobal.Node ??= { ELEMENT_NODE: 1, TEXT_NODE: 3 }
 type FakeNode = Text | HTMLElement
 const text = (value: string): Text => ({ nodeType: Node.TEXT_NODE, nodeValue: value, textContent: value }) as unknown as Text
-const element = (localName: string, childNodes: FakeNode[] = [], properties: Record<string, unknown> = {}): HTMLElement =>
-  ({
+const element = (localName: string, childNodes: FakeNode[] = [], properties: Record<string, unknown> = {}): HTMLElement => {
+  const node = {
     nodeType: Node.ELEMENT_NODE,
     localName,
     childNodes,
@@ -18,7 +18,10 @@ const element = (localName: string, childNodes: FakeNode[] = [], properties: Rec
       return childNodes.map((child) => child.textContent).join('')
     },
     ...properties,
-  }) as unknown as HTMLElement
+  } as unknown as HTMLElement
+  childNodes.forEach((child) => Object.assign(child, { parentNode: node }))
+  return node
+}
 const br = () => element('br')
 const readEditable = (...childNodes: FakeNode[]): string => readFieldText(element('div', childNodes), FIELD_KINDS.contentEditable)
 
@@ -105,6 +108,40 @@ describe('field text', () => {
       assert.equal(findEditableOffset(textMap, last, 3), 12)
       assert.equal(findEditableOffset(textMap, second, 0), 21)
       assert.equal(findEditableOffset(textMap, mention, 0), null)
+    })
+  })
+
+  describe('positions beside a mention that has no text next to it', () => {
+    const mention = (name: string) => element('span', [text(name)], { isContentEditable: false })
+    const lead = text('cc ')
+    const tail = text(' fyi')
+    const firstLine = element('p', [lead, mention('@Raj'), mention('@Sam')])
+    const secondLine = element('p', [mention('@Amy'), tail])
+    const textMap = mapEditableText(element('div', [firstLine, secondLine]))
+
+    it('reads the mentions as part of the text', () => {
+      assert.equal(textMap.text, 'cc @Raj@Sam\n@Amy fyi')
+    })
+
+    it('puts a caret between two mentions, after one that ends a line and before one that starts a line', () => {
+      assert.deepEqual(findEditableCaret(textMap, 7), { node: firstLine, offset: 2 })
+      assert.deepEqual(findEditableCaret(textMap, 11), { node: firstLine, offset: 3 })
+      assert.deepEqual(findEditableCaret(textMap, 12), { node: secondLine, offset: 0 })
+      assert.deepEqual(findEditablePositions(textMap, 11, 11), { startNode: firstLine, startOffset: 3, endNode: firstLine, endOffset: 3 })
+    })
+
+    it('still prefers the text next to a mention, when there is some', () => {
+      assert.deepEqual(findEditableCaret(textMap, 3), { node: lead, offset: 3 })
+      assert.deepEqual(findEditableCaret(textMap, 16), { node: tail, offset: 0 })
+    })
+
+    it('finds a span that starts or ends on a line break between two mentions', () => {
+      assert.deepEqual(findEditablePositions(textMap, 11, 12), { startNode: firstLine, startOffset: 3, endNode: secondLine, endOffset: 0 })
+    })
+
+    it('still has no caret inside a mention', () => {
+      assert.equal(findEditableCaret(textMap, 5), null)
+      assert.equal(findEditablePositions(textMap, 9, 9), null)
     })
   })
 

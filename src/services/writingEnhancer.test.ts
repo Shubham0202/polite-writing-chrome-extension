@@ -78,7 +78,7 @@ describe('writing enhancer', () => {
     assert.equal(call.apiKey, 'sk-test')
     assert.equal(call.model, AI_PROVIDER_DEFAULT_MODEL[AI_PROVIDERS.gemini])
     assert.equal(call.signal, controller.signal)
-    assert.match(call.prompt.system, /Rules:/)
+    assert.match(call.prompt.system, /What the rewrite must keep:/)
     assert.match(call.prompt.system, /Requested style: Make professional\n/)
     assert.equal(call.prompt.user, `<text>\n${EXAMPLE}\n</text>`)
 

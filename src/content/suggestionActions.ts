@@ -3,7 +3,7 @@ import { MESSAGE_TYPES, sendMessage } from '../services/messaging.ts'
 import { devLog } from '../utils/devLog.ts'
 import { getVisibleBox } from './fieldLocator.ts'
 import { readFieldText } from './fieldText.ts'
-import { isSameText, replaceFieldText } from './textReplacer.ts'
+import { isSameText, keepsAtoms, replaceFieldText } from './textReplacer.ts'
 import type { InlineSession } from './inlineSuggestionManager.ts'
 import type { ChangeToast } from './ui/changeToast.ts'
 import { CARD_ACTIONS, type CardAction } from './ui/suggestionCard.ts'
@@ -23,6 +23,7 @@ export interface SuggestionActionsOptions {
 
 export interface SuggestionActions {
   handleAction: (action: CardActionRequest) => Promise<void> | void
+  canAccept: (suggestion: IdentifiedSuggestion) => boolean
   handleTextChanged: (text: string) => void
   reset: () => void
 }
@@ -81,6 +82,12 @@ export const createSuggestionActions = ({ getSession, toast, onDismiss, onAnnoun
     showToast(session, 'Change made', undo)
   }
 
+  // A mention or emoji in a rich-text editor can only stay where it is, so a replacement that moves or drops one cannot be made.
+  const canAccept = ({ offset, length, replacements }: IdentifiedSuggestion): boolean => {
+    const { field, kind } = getSession()
+    return replacements.every((replacement) => keepsAtoms({ field, kind, start: offset, end: offset + length, replacement }))
+  }
+
   const ignore = ({ suggestion }: CardActionRequest) => {
     onDismiss(suggestion)
     // The word is already gone from this field; only remembering it for other fields can fail here.
@@ -95,6 +102,7 @@ export const createSuggestionActions = ({ getSession, toast, onDismiss, onAnnoun
 
   return {
     handleAction: (action: CardActionRequest) => ACTION_HANDLERS[action.type](action),
+    canAccept,
     handleTextChanged: (text: string) => {
       if (!lastChange || text === lastChange.text) return
       lastChange = null
