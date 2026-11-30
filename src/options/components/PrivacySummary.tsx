@@ -9,11 +9,21 @@ const PRIVACY_POINTS = [
 ]
 
 const PrivacySummary = () => (
-  <ul className="flex list-disc flex-col gap-1 pl-4 text-sm text-slate-700 dark:text-neutral-200">
-    {PRIVACY_POINTS.map((point) => (
-      <li key={point}>{point}</li>
-    ))}
-  </ul>
+  <>
+    <ul className="flex list-disc flex-col gap-1 pl-4 text-sm text-slate-700 dark:text-neutral-200">
+      {PRIVACY_POINTS.map((point) => (
+        <li key={point}>{point}</li>
+      ))}
+    </ul>
+    <a
+      href="https://writebetter-landing-page.vercel.app/privacy-policy"
+      target="_blank"
+      rel="noreferrer"
+      className="self-start text-sm text-brand-700 underline dark:text-brand-300"
+    >
+      Read the full privacy policy
+    </a>
+  </>
 )
 
 export default PrivacySummary

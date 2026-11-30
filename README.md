@@ -294,7 +294,7 @@ The extension calls `http://localhost:8081/v2/check` only while that switch is o
 
 ## 🔒 Privacy and security
 
-WriteBetter has no server of its own, no account and no analytics or tracking. The built-in checks run inside the extension on your computer.
+WriteBetter has no server of its own, no account and no analytics or tracking. The built-in checks run inside the extension on your computer. Read the full [privacy policy](https://writebetter-landing-page.vercel.app/privacy-policy) on the website.
 
 Your text leaves your computer only in these cases. The first is on by default and happens only when you press one of those two buttons; the others are off until you set them up:
 
