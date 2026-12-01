@@ -122,8 +122,8 @@ WriteBetter is not on the Chrome Web Store yet, so you build it from source and 
 1. Clone this repository and go into it:
 
    ```bash
-   git clone https://github.com/Shubham0202/WriteBetter.git
-   cd WriteBetter
+   git clone https://github.com/Shubham0202/polite-writing-chrome-extension.git
+   cd polite-writing-chrome-extension
    ```
 
 2. Install the dependencies and build the extension into `dist/`:
@@ -407,7 +407,7 @@ src/
 
 ## 🤝 Contributing
 
-Contributions are welcome: bug fixes, site compatibility fixes, new rules and documentation. For a bigger change, please [open an issue](https://github.com/Shubham0202/WriteBetter/issues) first so we can agree on the approach.
+Contributions are welcome: bug fixes, site compatibility fixes, new rules and documentation. For a bigger change, please [open an issue](https://github.com/Shubham0202/polite-writing-chrome-extension/issues) first so we can agree on the approach.
 
 1. Fork this repository and create a branch for your change.
 2. Run `npm install`, then `npm run dev`, and load `dist/` in Chrome as described in [Installation](#-installation).
@@ -429,7 +429,7 @@ Development builds print what each check found and why an edit failed, at DevToo
 
 ## 🐛 Issues and feedback
 
-Found a bug or have an idea? [Open an issue](https://github.com/Shubham0202/WriteBetter/issues).
+Found a bug or have an idea? [Open an issue](https://github.com/Shubham0202/polite-writing-chrome-extension/issues).
 
 For a site where suggestions do not appear or Accept does not work, include the site, the kind of field (for example a reply box or a chat message) and what happened. For a wrong suggestion, include the sentence and the suggestion you got.
 
